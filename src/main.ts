@@ -1033,7 +1033,7 @@ function trail(g: GiftLink) {
 const senderOf = (g: { secret?: boolean; from: string }) => (g.secret || !g.from ? SECRET : g.from);
 const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-function songBox(g: GiftLink) {
+function songBox(g: GiftLink, opened = false) {
   const t = tune(g.song);
   if (!t) return null;
   return h(
@@ -1041,7 +1041,7 @@ function songBox(g: GiftLink) {
     { class: 'song' },
     h('p', {}, h('b', {}, `${capital(senderOf(g))} picked the music: `), t.title),
     songButtons(g.song),
-    h('p', { class: 'small' }, t.options.length > 1 ? 'Press play where you listen to music, then open your gift.' : 'Press play, then open your gift.'),
+    !opened && h('p', { class: 'small' }, t.options.length > 1 ? 'Press play where you listen to music, then open your gift.' : 'Press play, then open your gift.'),
   );
 }
 
@@ -1132,7 +1132,7 @@ function unwrapped(g: GiftLink, gift: Gift) {
       letterBox(g.letter, friend),
       trail(g),
       inChat(g, friend),
-      player.hidden && songBox(g),
+      player.hidden && songBox(g, true),
       h('details', {}, h('summary', {}, 'The real gift behind it'), h('p', {}, `${gift.real} ${PRICE[gift.price]}.`)),
     ],
     actions: [
