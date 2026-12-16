@@ -682,6 +682,20 @@ audio {
   width: 100%;
   border: 0;
 }
+.spotify {
+  overflow: hidden;
+}
+#player .note {
+  padding: 8px 14px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+#player.folded .note {
+  display: none;
+}
+#player.folded .spotify {
+  height: 1px !important;
+}
 /* folded: still playing, out of the way of the gift */
 #player.folded iframe {
   height: 1px;
@@ -694,6 +708,44 @@ audio {
 }
 #player.folded .fold svg {
   transform: none;
+}
+
+/* ——— walking around the cabin ——— */
+#walk {
+  position: fixed;
+  z-index: 2;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: max(20px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+#walk > * {
+  pointer-events: auto;
+}
+#walk .pad {
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  border: 3px solid #fff;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  cursor: grab;
+}
+#walk .knob {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+}
+#walk .btn {
+  width: auto;
 }
 
 #toast {

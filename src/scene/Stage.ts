@@ -10,12 +10,14 @@ import { Package, SHAPE_NAME, SHAPES, type Shape } from './Package';
 import { Bubble, Panel, type PanelSpec } from './Panel';
 import { buildRoom, type V3 } from './room';
 import { SECRET_NAME, SECRETS, Secrets, type Secret } from './secrets';
-import { buildTree, SPOTS } from './tree';
+import { buildTree, SPOTS, TREE } from './tree';
+import { Walker } from './walk';
 import { PAPERS, type Paper } from './wrap';
 
 const GIFT_SIZE = 0.44;
 const WRAPPED = 0.37;
 const TRAIL_SECONDS = 3.1;
+const LENS = 42;
 /** Where the action floats, in room coordinates. */
 const CENTER = new THREE.Vector3(0, 1.2, -1.35);
 const UPRIGHT = new THREE.Quaternion();
@@ -51,7 +53,7 @@ interface LiveGift {
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(42, 1, 0.05, 30);
+  readonly camera = new THREE.PerspectiveCamera(LENS, 1, 0.05, 30);
   /** Moved to wherever the player stands when a headset session starts. */
   readonly world = new THREE.Group();
   readonly stage = new THREE.Group();
@@ -111,9 +113,18 @@ export class Stage {
   private spin = 0;
   private tilt = 0;
   private dragging = false;
+  /** Feet, for phones and computers. */
+  readonly walker = new Walker();
+  private strolling = 0;
+  private pose = { at: new THREE.Vector3(), turn: new THREE.Quaternion() };
+  /** A present somebody carries around on a screen: which one, how far away, and where the finger is. */
+  private carried: { i: number; distance: number; x: number; y: number; up: boolean } | null = null;
+  /** A headset session is running and knows where the player stands. */
+  private placed = false;
   private hush = false;
   private tmp = new THREE.Vector3();
   private size = new THREE.Vector2();
+  private size3 = new THREE.Vector3();
   private q = new THREE.Quaternion();
   private q2 = new THREE.Quaternion();
   private ray = new THREE.Raycaster();
@@ -177,6 +188,7 @@ export class Stage {
   /** Everybody under the tree, ready to be picked. */
   showTree() {
     this.clearGift();
+    this.comeAlong();
     this.at = 'tree';
     if (this.chosen) this.drop(this.chosen);
     this.chosen = null;
@@ -213,6 +225,7 @@ export class Stage {
     if (!b) return;
     this.boxes[i] = null;
     this.chosen = b;
+    this.comeAlong();
     this.bringCloser(b);
     b.speed = 4.2;
     b.jump(0.5);
@@ -223,6 +236,7 @@ export class Stage {
   present(shape: Shape, paper: Paper) {
     this.clearGift();
     if (this.chosen) this.drop(this.chosen);
+    this.comeAlong();
     const b = new Package(shape, paper);
     this.chosen = b;
     this.bringCloser(b);
@@ -236,7 +250,7 @@ export class Stage {
   private bringCloser(b: Package) {
     this.at = 'center';
     b.home.copy(this.stage.position).add(new THREE.Vector3(0, -0.1, 0));
-    b.turn.setFromEuler(new THREE.Euler(0, b.shape === 'duck' || b.shape === 'cat' ? -0.35 : 0, 0));
+    b.turn.setFromEuler(new THREE.Euler(0, this.stage.rotation.y + (b.shape === 'duck' || b.shape === 'cat' ? -0.35 : 0), 0));
     b.size = b.fit(WRAPPED);
     b.float = 1;
     b.hover = false;
@@ -253,7 +267,64 @@ export class Stage {
     this.clearGift();
     if (this.chosen) this.drop(this.chosen);
     this.chosen = null;
+    this.comeAlong();
     this.at = 'center';
+  }
+
+  // ——— walking around and carrying presents ———
+
+  /** Where the player's eyes are, in room coordinates. */
+  eyes() {
+    this.world.updateMatrixWorld();
+    const at = this.world.worldToLocal(this.camera.getWorldPosition(new THREE.Vector3()));
+    const f = this.camera.getWorldDirection(new THREE.Vector3());
+    return { at, yaw: Math.atan2(-f.x, -f.z) - this.world.rotation.y };
+  }
+
+  /** In a headset you may have walked off: what happens next happens in front of you, wherever that is. */
+  private comeAlong() {
+    if (!this.placed) return;
+    const { at, yaw } = this.eyes();
+    const s = this.stage;
+    const ahead = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const to = new THREE.Vector3();
+    // not inside the tree, though
+    let d = 1.15;
+    do to.copy(at).addScaledVector(ahead, d);
+    while (Math.hypot(to.x - TREE.x, to.z - TREE.z) < 0.84 && (d -= 0.05) > 0.6);
+    to.y = s.position.y;
+    const turned = Math.abs(Math.atan2(Math.sin(yaw - s.rotation.y), Math.cos(yaw - s.rotation.y)));
+    if (to.distanceTo(s.position) < 0.45 && turned < 0.8) return;
+    s.position.copy(to);
+    s.rotation.y = yaw;
+  }
+
+  /** Follow the hand or the finger to this point of the room. */
+  carry(i: number, to: THREE.Vector3) {
+    const b = this.boxes[i];
+    if (!b) return;
+    b.home.copy(to);
+    b.home.y = Math.max(this.standing(b), to.y);
+    b.speed = 16;
+  }
+  /** Down it goes, wherever that is. */
+  letGo(i: number) {
+    const b = this.boxes[i];
+    if (!b) return;
+    b.home.y = this.standing(b);
+    b.speed = 9;
+    b.jump(0.6);
+    sfx.plop();
+  }
+  private standing(b: Package) {
+    return Math.abs(this.size3.copy(b.dims).applyQuaternion(b.turn).y) / 2 + 0.004;
+  }
+
+  /** First person, for phones and computers. Headsets walk on their own. */
+  walk(on: boolean) {
+    if (on) this.walker.start();
+    else this.walker.stop();
+    this.look.toYaw = this.look.toPitch = 0;
   }
 
   /** The sparks fly past you, the tree grows where they lead, and the presents pop up under it. */
@@ -387,18 +458,21 @@ export class Stage {
 
   /** The headset decided where you stand: what floats in front of you goes there too. */
   settleIn() {
+    this.placed = true;
     if (this.chosen) this.bringCloser(this.chosen);
     this.placePanel();
   }
 
   /** The headset changes the camera's lens and where the world is. Put ours back. */
   afterXR() {
-    this.camera.fov = 42;
+    this.placed = false;
+    this.camera.fov = LENS;
     this.camera.zoom = 1;
     this.narrow = false;
     this.world.position.set(0, 0, 0);
     this.world.rotation.set(0, 0, 0);
     this.stage.position.copy(CENTER);
+    this.stage.rotation.set(0, 0, 0);
     this.setPassthrough(false);
     this.room.behind.visible = false;
     if (this.chosen) this.bringCloser(this.chosen);
@@ -432,6 +506,7 @@ export class Stage {
       if (b && spot.at[1]) b.size = this.at === 'tree' ? 1 : 0;
     });
     this.updateTrail(t, dt);
+    if (this.carried?.up) this.carryAlong();
     for (const b of this.boxes) b?.update(t, dt);
     if (this.chosen) {
       const g = this.chosen.group.position;
@@ -602,7 +677,7 @@ export class Stage {
     const needW = tree ? (freeW > freeH ? 2.7 : 1.95) : this.gift ? 0.64 : 0.75;
     const needH = tree ? 2.62 : this.gift ? GIFT_SIZE + say + 0.14 : 0.66;
     const focusTo = tree ? this.tmp.set(0, 0.98, -1.9) : this.tmp.copy(CENTER).add(new THREE.Vector3(0, this.gift ? say / 2 : -0.1, 0));
-    const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    const tan = Math.tan(THREE.MathUtils.degToRad(LENS / 2));
     const fit = Math.max(needH / (2 * tan * (freeH / h)), needW / (2 * tan * (freeW / w) * (w / h)));
     const dist = THREE.MathUtils.clamp(fit, 1.15, 6.8);
     const k = 1 - Math.exp(-dt * 4);
@@ -621,7 +696,40 @@ export class Stage {
     focus.x += l.yaw;
     cam.position.set(focus.x - l.yaw * 0.35 + Math.sin(yaw) * s.dist, focus.y + 0.1 + (s.dist - 1.15) * 0.05 + Math.sin(l.pitch) * s.dist, focus.z + Math.cos(yaw) * s.dist);
     cam.lookAt(focus);
-    cam.setViewOffset(w, h, s.x, s.y, w, h);
+    this.stroll(dt, w, h);
+  }
+
+  /** Blends between the framed picture and the eyes of somebody walking in it. */
+  private stroll(dt: number, w: number, h: number) {
+    const cam = this.camera;
+    const { walker, shift: s } = this;
+    const to = walker.on ? 1 : 0;
+    this.strolling = calm.matches ? to : THREE.MathUtils.clamp(this.strolling + Math.sign(to - this.strolling) * dt * 1.25, 0, 1);
+    if (Math.abs(to - this.strolling) < dt) this.strolling = to;
+    if (walker.on) walker.update(dt);
+    const m = THREE.MathUtils.smoothstep(this.strolling, 0, 1);
+    if (m > 0) {
+      this.pose.at.set(walker.x, 1.5, walker.z);
+      this.pose.turn.setFromEuler(new THREE.Euler(walker.pitch, walker.yaw, 0, 'YXZ'));
+      cam.position.lerp(this.pose.at, m);
+      cam.quaternion.slerp(this.pose.turn, m);
+    }
+    // eyes see wider than a picture frame
+    cam.fov = LENS + ((h > w ? 72 : 58) - LENS) * m;
+    // the door is behind whoever stands in the room, and in the way of whoever looks in from outside
+    this.room.behind.visible = m > 0 && cam.position.z < 2;
+    cam.setViewOffset(w, h, s.x * (1 - m), s.y * (1 - m), w, h);
+  }
+
+  private carryAlong() {
+    const c = this.carried!;
+    if (this.at !== 'tree' || !this.boxes[c.i]) return;
+    this.aimAt(c.x, c.y);
+    const p = this.ray.ray.at(c.distance, new THREE.Vector3());
+    p.x = THREE.MathUtils.clamp(p.x, -2.55, 2.55);
+    p.y = Math.min(p.y, 2.5);
+    p.z = THREE.MathUtils.clamp(p.z, -3.1, 2);
+    this.carry(c.i, p);
   }
 
   private resize() {
@@ -637,25 +745,43 @@ export class Stage {
     let x = 0;
     let y = 0;
     let moved = 0;
+    // one finger at a time, but not always the first one: another may be on the thumbstick
+    let finger: number | null = null;
     el.addEventListener('pointerdown', (e) => {
-      if (!e.isPrimary) return;
+      if (finger !== null) return;
+      finger = e.pointerId;
       el.setPointerCapture(e.pointerId);
       this.dragging = true;
       [x, y, moved] = [e.clientX, e.clientY, 0];
+      if (!this.atTree) return;
+      this.aimAt(x, y);
+      const hit = this.cast(this.ray);
+      if (hit && typeof hit.what === 'number') this.carried = { i: hit.what, distance: hit.distance, x, y, up: false };
     });
     el.addEventListener('pointermove', (e) => {
-      if (!e.isPrimary) return;
       if (this.dragging) {
+        if (e.pointerId !== finger) return;
         const dx = e.clientX - x;
         const dy = e.clientY - y;
         moved += Math.abs(dx) + Math.abs(dy);
         [x, y] = [e.clientX, e.clientY];
-        if (this.gift) {
+        if (this.carried) {
+          this.carried.x = x;
+          this.carried.y = y;
+          if (moved > 10 && !this.carried.up) {
+            this.carried.up = true;
+            el.style.cursor = 'grabbing';
+            sfx.poke();
+          }
+        } else if (this.gift) {
           this.spin += dx * 0.011;
           this.tilt = THREE.MathUtils.clamp(this.tilt + dy * 0.008, -0.9, 0.9);
+        } else if (this.walker.on) {
+          const k = 2.4 / Math.max(innerHeight, 500);
+          this.walker.turn(dx * k, dy * k);
         } else {
           // as far as the fingers went, at the distance of the tree
-          const meters = (2 * Math.tan(THREE.MathUtils.degToRad(21)) * (this.shift.dist + 0.8)) / innerHeight;
+          const meters = (2 * Math.tan(THREE.MathUtils.degToRad(LENS / 2)) * (this.shift.dist + 0.8)) / innerHeight;
           this.look.toYaw = THREE.MathUtils.clamp(this.look.toYaw - dx * meters, -2, 2);
           this.look.toPitch = THREE.MathUtils.clamp(this.look.toPitch + dy * 0.003, -0.08, 0.4);
         }
@@ -666,14 +792,30 @@ export class Stage {
       }
     });
     const up = (e: PointerEvent) => {
-      if (!this.dragging || !e.isPrimary) return;
+      if (e.pointerId !== finger) return;
+      finger = null;
       this.dragging = false;
+      const c = this.carried;
+      this.carried = null;
+      if (c?.up) {
+        el.style.cursor = '';
+        return this.letGo(c.i);
+      }
       if (e.type === 'pointercancel' || moved > 10) return;
       const hit = this.pick(e);
       if (hit !== null) this.touch(hit);
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        if (!this.walker.on) return;
+        e.preventDefault();
+        this.walker.roll(-Math.sign(e.deltaY) * 0.3);
+      },
+      { passive: false },
+    );
   }
 
   /** A tap, a trigger or a pinch landed on this. */
@@ -684,9 +826,12 @@ export class Stage {
   }
 
   private pick(e: PointerEvent): Target | null {
-    const v = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
-    this.ray.setFromCamera(v, this.camera);
+    this.aimAt(e.clientX, e.clientY);
     return this.cast(this.ray)?.what ?? null;
+  }
+
+  private aimAt(x: number, y: number) {
+    this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
   }
 
   /** Marks what is being pointed at. */

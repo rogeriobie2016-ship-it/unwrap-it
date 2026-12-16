@@ -18,6 +18,7 @@ import { Cancelled, Stage } from './scene/Stage';
 import { tune } from './songs';
 import { btn, copy, h, store, toast } from './ui/dom';
 import { ICON, icon } from './ui/icons';
+import { isStep } from './scene/walk';
 import { foldPlayer, onPlayer, songButtons, songField, stopSong, toggleJukebox } from './ui/music';
 import { supportedModes, XRPlay, type XRMode } from './xr/xr';
 
@@ -42,6 +43,7 @@ const bar = document.getElementById('bar')!;
 const live = document.getElementById('live')!;
 const player = document.getElementById('player')!;
 const jukeboxEl = document.getElementById('jukebox')!;
+const walkEl = document.getElementById('walk')!;
 
 const bag = new Bag();
 let stage: Stage;
@@ -175,12 +177,13 @@ function home() {
     actions: [
       wide(btn('Unwrap one for me', 'primary', () => openBox())),
       wide(btn('Find a gift to send', 'white', give)),
-      wide(btn('Who are you at Christmas?', 'line', quiz)),
+      btn('Who are you at Christmas?', 'line', quiz),
+      btn('Walk around the cabin', 'line', walk),
       wishes.length > 0 && wide(btn(`My wishlist: ${others(wishes.length)}`, 'text', () => goto(wishlist))),
     ],
     panel: {
       title: 'Unwrap it!',
-      lines: ['Pick a present off the tree. Any present. Please don’t touch the socks.'],
+      lines: ['Pick a present off the tree. Any present. Please don’t touch the socks.', 'Walk with the thumbsticks. Hold the trigger to carry a present.'],
       place: 'tree',
       buttons: [
         ['Unwrap one for me', 'primary', () => openBox()],
@@ -189,6 +192,53 @@ function home() {
         [`Music: ${jukebox.list.name}`, 'line', music],
       ],
     },
+  });
+}
+
+/** First person: the sheet steps aside, and every present and every bad idea is within reach. */
+function walk() {
+  const back = mode === 'give' ? pick : home;
+  goto(() => {
+    show(null);
+    stage.walk(true);
+    onBox = (i) => openBox(i);
+    const knob = h('span', { class: 'knob' });
+    const pad = h('div', { class: 'pad', role: 'img', 'aria-label': 'Drag to walk' }, knob);
+    const { stick } = stage.walker;
+    let finger: number | null = null;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== finger) return;
+      const b = pad.getBoundingClientRect();
+      const reach = b.width * 0.36;
+      const x = (e.clientX - b.x - b.width / 2) / reach;
+      const y = (e.clientY - b.y - b.height / 2) / reach;
+      const long = Math.max(1, Math.hypot(x, y));
+      stick.x = x / long;
+      stick.y = y / long;
+      knob.style.transform = `translate(${stick.x * reach}px, ${stick.y * reach}px)`;
+    };
+    const end = (e: PointerEvent) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
+      stick.x = stick.y = 0;
+      knob.style.transform = '';
+    };
+    pad.addEventListener('pointerdown', (e) => {
+      finger = e.pointerId;
+      pad.setPointerCapture(e.pointerId);
+      move(e);
+    });
+    pad.addEventListener('pointermove', move);
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+    walkEl.replaceChildren(pad, btn('Back to the tree', 'white', () => goto(back)));
+    walkEl.hidden = false;
+    leave = () => {
+      stage.walk(false);
+      walkEl.hidden = true;
+      walkEl.replaceChildren();
+    };
+    toast(matchMedia('(pointer: coarse)').matches ? 'Drag to look. Tap a present to open it, or carry it.' : 'W A S D to walk, drag to look. Click a present, or carry it.');
   });
 }
 
@@ -1374,6 +1424,7 @@ async function main() {
     if (stage.atTree) void stage.intro();
   };
   xr.onChange = (active) => {
+    if (active && stage.walker.on) goto(home);
     stage.panel.mesh.visible = !!active && !!stage.panel.spec;
     if (!active) measure();
   };
@@ -1406,6 +1457,21 @@ async function main() {
     close();
     document.getElementById('musicbtn')?.focus();
   });
+  // feet on the keyboard: the first step also leaves the picture frame
+  addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || xr.active || (e.target as Element).closest?.('input, select, textarea')) return;
+    if (e.key === 'Escape' && stage.walker.on) return goto(mode === 'give' ? pick : home);
+    if (!isStep(e.code) || !onBox || !stage.atTree) return;
+    if (!stage.walker.on) {
+      // the arrows scroll the page until you are up and walking
+      if (e.code.startsWith('Arrow')) return;
+      walk();
+    }
+    stage.walker.keys.add(e.code);
+    e.preventDefault();
+  });
+  addEventListener('keyup', (e) => stage.walker.keys.delete(e.code));
+  addEventListener('blur', () => stage.walker.keys.clear());
   new ResizeObserver(measure).observe(sheet);
   addEventListener('resize', measure);
   addEventListener('hashchange', route);

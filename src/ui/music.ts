@@ -2,7 +2,7 @@
 // and the field to put a song in a gift. Spotify, Apple Music and YouTube are only contacted after somebody
 // asks for a song.
 import { jukebox, PLAYLISTS } from '../music';
-import { checkSong, readSong, SERVICE, SONGS, tune, type Option, type Service } from '../songs';
+import { checkSong, isShort, LISTS, readSong, SERVICE, SONGS, spotifyName, tune, type Option, type Service } from '../songs';
 import { btn, h, store } from './dom';
 import { ICON, icon } from './icons';
 
@@ -13,8 +13,73 @@ export const onPlayer = { changed: () => {} };
 
 let current: { code: string; service: Service } | null = null;
 
+// Spotify's player only starts by itself when it is asked through Spotify's own script.
+interface SpotifyPlayer {
+  addListener(type: string, fn: (e: { data: { isPaused?: boolean; isBuffering?: boolean; position?: number } }) => void): void;
+  play(): void;
+  destroy(): void;
+}
+interface SpotifyApi {
+  createController(el: HTMLElement, options: { uri: string; width: string; height: number }, ready: (c: SpotifyPlayer) => void): void;
+}
+let spotifyApi: Promise<SpotifyApi> | null = null;
+let spotify: SpotifyPlayer | null = null;
+
+function loadSpotify() {
+  spotifyApi ??= new Promise<SpotifyApi>((ok, no) => {
+    Object.assign(window, { onSpotifyIframeApiReady: ok });
+    setTimeout(no, 8000);
+    document.head.append(h('script', { src: 'https://open.spotify.com/embed/iframe-api/v1', async: true, onerror: no }));
+  });
+  spotifyApi.catch(() => (spotifyApi = null));
+  return spotifyApi;
+}
+
+function frame(o: Option, title: string) {
+  return h('iframe', {
+    src: o.embed,
+    title,
+    height: o.height,
+    allow: 'autoplay; encrypted-media; fullscreen; clipboard-write',
+    referrerpolicy: 'strict-origin-when-cross-origin',
+  });
+}
+
+/** The cabin keeps playing until Spotify really makes a sound: some browsers want one more tap first. */
+function spotifyFrame(o: Option, title: string) {
+  const slot = h('div');
+  const holder = h('div', { class: 'spotify', style: `height:${o.height}px` }, slot);
+  loadSpotify()
+    .then((api) => {
+      if (!holder.isConnected) return;
+      api.createController(slot, { uri: o.uri!, width: '100%', height: o.height }, (c) => {
+        if (!holder.isConnected) return;
+        spotify = c;
+        holder.querySelector('iframe')?.setAttribute('title', title);
+        c.addListener('ready', () => c.play());
+        c.addListener('playback_update', ({ data }) => {
+          if (spotify === c && !data.isPaused && (data.position ?? 0) > 0) jukebox.hold(true);
+        });
+      });
+    })
+    .catch(() => {
+      if (holder.isConnected) holder.replaceChildren(frame(o, title));
+    });
+  return holder;
+}
+
+function endSpotify() {
+  try {
+    spotify?.destroy();
+  } catch {
+    /* its frame is already gone */
+  }
+  spotify = null;
+}
+
 export function stopSong() {
   current = null;
+  endSpotify();
   player.hidden = true;
   player.replaceChildren();
   jukebox.hold(false);
@@ -39,7 +104,9 @@ export function playSong(code: string, service?: Service) {
   if (service) store.set('service', service);
   if (current?.code === code && current.service === o.service) return;
   current = { code, service: o.service };
-  jukebox.hold(true);
+  endSpotify();
+  jukebox.hold(!o.uri);
+  const title = `${t.title} on ${SERVICE[o.service]}`;
   player.replaceChildren(
     h(
       'div',
@@ -49,13 +116,8 @@ export function playSong(code: string, service?: Service) {
       h('button', { class: 'iconbtn fold', type: 'button', onclick: () => foldPlayer(!player.classList.contains('folded')) }, icon(ICON.fold)),
       h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Stop the song', onclick: stopSong }, icon(ICON.close)),
     ),
-    h('iframe', {
-      src: o.embed,
-      title: `${t.title} on ${SERVICE[o.service]}`,
-      height: o.height,
-      allow: 'autoplay; encrypted-media; fullscreen; clipboard-write',
-      referrerpolicy: 'strict-origin-when-cross-origin',
-    }),
+    o.uri ? spotifyFrame(o, title) : frame(o, title),
+    o.uri ? h('p', { class: 'note' }, 'Short previews? Log in to Spotify in this browser, or tap Open app.') : '',
   );
   player.hidden = false;
   foldPlayer(false);
@@ -69,13 +131,14 @@ export function songButtons(code: string): HTMLElement {
 
 /** A list of songs, or a link of your own. */
 export function songField(value: string, label: string, none: string, onPick: (code: string) => void) {
-  const own = !!value && !SONGS.some((s) => s.id === value);
+  const own = !!value && ![...SONGS, ...LISTS].some((s) => s.id === value);
   const select = h(
     'select',
     {},
     h('option', { value: '' }, none),
-    ...SONGS.map((s) => h('option', { value: s.id, selected: s.id === value }, `${s.title} – ${s.by}`)),
-    h('option', { value: 'own', selected: own }, 'Paste my own link…'),
+    h('option', { value: 'own', selected: own }, 'Paste my own song or playlist…'),
+    h('optgroup', { label: 'Playlists' }, ...LISTS.map((l) => h('option', { value: l.id, selected: l.id === value }, `${l.title} – Spotify`))),
+    h('optgroup', { label: 'Songs' }, ...SONGS.map((s) => h('option', { value: s.id, selected: s.id === value }, `${s.title} – ${s.by}`))),
   );
   const input = h('input', { type: 'url', placeholder: 'Spotify, Apple Music or YouTube link', 'aria-label': 'Link to a song or a playlist', value: own ? (tune(value)?.options[0]?.open ?? '') : '' });
   const note = h('p', { class: 'small', role: 'status' });
@@ -97,7 +160,15 @@ export function songField(value: string, label: string, none: string, onPick: (c
   input.addEventListener('input', () => {
     const code = readSong(input.value);
     onPick(code);
-    say(code ? `Got it: ${tune(code)!.title}.` : input.value.trim() ? 'That doesn’t look like a song, album or playlist link yet.' : '');
+    if (!code) {
+      const text = input.value.trim();
+      return say(isShort(text) ? 'That’s a short link. Open it once, then paste the long address it takes you to.' : text ? 'That doesn’t look like a song, album or playlist link yet.' : '');
+    }
+    say(`Got it: ${tune(code)!.title}.`);
+    void spotifyName(code).then((name) => {
+      if (readSong(input.value) !== code || name === undefined) return;
+      say(name ? `Got it: ${name}, on Spotify.` : 'Spotify won’t show this one to other people. If it’s your playlist, make it public first.');
+    });
   });
   return out;
 }

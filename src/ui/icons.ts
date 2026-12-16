@@ -6,6 +6,7 @@ export const ICON = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   next: '<path d="M5 5v14l10-7z" fill="currentColor"/><path d="M19 5v14"/>',
   fold: '<path d="m6 9 6 6 6-6"/>',
+  walk: '<circle cx="13" cy="4" r="1.6"/><path d="m7.5 21 3-6.5L9 9l4-1.5 2.5 4 3 1M14 20.5l-1.5-4.5-2-2.5M9 9l-3 2v3"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
 } as const;
 

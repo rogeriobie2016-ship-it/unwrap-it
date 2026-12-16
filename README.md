@@ -1,5 +1,7 @@
 # UNWRAP IT!
 
+**Open it: https://rogeriobie2016-ship-it.github.io/unwrap-it/**
+
 **The gift you didn't know you wanted.** A Scout House Christmas.
 
 A cabin, a fireplace and a Christmas tree buried in presents of every shape. Pick one. It shakes, the paper flies
@@ -14,6 +16,8 @@ headset, with no login, no app and no server.
 
 - **Unwrap one.** Sixteen presents on the tree, 47 gifts inside them. 55% common, 35% rare, 10% legendary. There are
   no coins, no empty boxes, nothing to buy. "Make it weirder" rolls again with better odds.
+- **Walk around.** W A S D and the mouse on a computer, a thumbstick on the screen of a phone, the thumbsticks or
+  your own feet in a headset. Carry the presents wherever you want and open them there.
 - **Star in your own Christmas movie.** Every gift comes with a parody movie. Add a photo and your name and get the
   poster. The photo never leaves your device until you share it.
 - **Find out who you are at Christmas.** Six questions. Are you 62% Grinch and 38% Snoopy? You get a gift, a song and
@@ -31,8 +35,9 @@ headset, with no login, no app and no server.
    to a fireplace, a window and an armchair.
 3. Point at any present and pull the trigger. With hand tracking, pinch. It comes to you, shakes and opens.
 4. Point at the gift and **hold** the trigger: you are holding it. Turn it around, then let go.
-5. Press **Make it weirder** on the panel.
-6. Now touch the socks. Then the armchair. Then open the window.
+5. Walk: left thumbstick to move, right thumbstick to turn. With hand tracking, pinch the empty air and pull.
+   Hold the trigger on a wrapped present to carry it, let go to put it down.
+6. Press **Make it weirder** on the panel, then touch the socks. Then the armchair. Then open the window.
 7. Press **Enter VR** to stand inside the cabin.
 
 If the tree is not in front of you, leave and enter again: it grows where you are looking when you start.
@@ -53,8 +58,8 @@ https://…/#gift=<base64url of a small JSON: gift, letter, names, song, chain i
   technical could decode the link. It is a surprise, not a password.
 - **A photo or a voice message does not fit in a link.** The app prepares the files and you send them in the same
   chat, right after the link. The gift tells the other person to look for them there.
-- **The song is a short code**, not a file. Spotify, Apple Music and YouTube are only contacted after the person
-  presses play on one of them, and full songs may need an account there.
+- **The song is a short code**, not a file. Spotify, Apple Music and YouTube are only contacted after somebody
+  picks a song or pastes a link. Without a Spotify login in the same browser, Spotify plays 30-second previews.
 - Everything read from a link is checked, shortened and shown as plain text.
 
 `#thanks=` is a thank-you card and `#wish=` is a wishlist. Your name and your wishlist are kept in your own
@@ -94,6 +99,7 @@ The movies and characters are affectionate parody. They belong to their owners, 
 | `src/main.ts` | The flow: every screen, for pages and for headsets |
 | `src/gifts/` | The 47 gifts: text in `bank.ts` and `posters.ts`, sculptures in `models.ts` |
 | `src/scene/` | The cabin, the tree, the wrapping, the things you should not touch (`secrets.ts`) |
+| `src/scene/walk.ts` | Walking, and what is in the way |
 | `src/movies.ts`, `src/quiz.ts` | The posters and the quiz |
 | `src/music.ts`, `src/songs.ts` | The jukebox, and songs that travel with a gift |
 | `src/cards.ts`, `src/qr.ts` | Pictures to share |

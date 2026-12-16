@@ -29,6 +29,12 @@ export const SONGS: Song[] = [
   row('frozen', 'Let It Go', 'Idina Menzel', 1440626764, '1iMT6unDD0DwPgpO7ZRNq2', 'L0MK7qz13bU'),
   row('baby', 'Christmas (Baby Please Come Home)', 'Darlene Love', 336037344, '46pF1zFimM582ss1PrMy68', 'UV8x7H3DD8Y'),
 ];
+
+/** Ready-made lists for people who cannot choose. Spotify keeps these public and up to date. */
+export const LISTS = [
+  { id: 's.playlist.37i9dQZF1DX0Yxoavh5qJV', title: 'Christmas Hits' },
+  { id: 's.playlist.37i9dQZF1DX6R7QUWePReA', title: 'Christmas Classics' },
+];
 const byId = (code: string) => SONGS.find((s) => s.id === code);
 
 // Everything that is not on the list: which service, what kind of thing, and its id over there.
@@ -54,7 +60,8 @@ export function readSong(text: string): string {
   const host = u.hostname.replace(/^(www|m)\./, '');
   let code = '';
   if (host === 'open.spotify.com') {
-    const p = path[0]?.startsWith('intl-') ? path.slice(1) : path;
+    // …/intl-pt/playlist/ID, …/embed/playlist/ID and the old …/user/NAME/playlist/ID
+    const p = path.slice(Math.max(0, path.findIndex((x) => /^(track|album|playlist)$/.test(x))));
     code = `s.${p[0]}.${p[1]}`;
   } else if (host === 'youtu.be') code = `y.v.${path[0]}`;
   else if (host === 'youtube.com' || host === 'music.youtube.com') {
@@ -68,9 +75,28 @@ export function readSong(text: string): string {
   return checkSong(code);
 }
 
+/** The short links some phones share only say where to go once you open them. */
+export const isShort = (text: string) => /\b(spotify\.link|spotify\.app\.link|on\.soundcloud\.com|apple\.co)\//.test(text);
+
+/** Asks Spotify what a link is called. null: it exists only for its owner, or not at all. undefined: no idea. */
+export async function spotifyName(code: string): Promise<string | null | undefined> {
+  const m = /^s\.(track|album|playlist)\.(\w{22})$/.exec(code);
+  if (!m) return undefined;
+  try {
+    const r = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/${m[1]}/${m[2]}`);
+    if (r.status === 404 || r.status === 400) return null;
+    const { title } = (await r.json()) as { title?: unknown };
+    return typeof title === 'string' ? title.slice(0, 80) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface Option {
   service: Service;
   embed: string;
+  /** What Spotify's own player calls it. */
+  uri?: string;
   open: string;
   height: number;
 }
@@ -83,6 +109,7 @@ const spotify = (kind: string, id: string): Option => ({
   service: 'spotify',
   embed: `https://open.spotify.com/embed/${kind}/${id}`,
   open: `https://open.spotify.com/${kind}/${id}`,
+  uri: `spotify:${kind}:${id}`,
   height: kind === 'track' ? 80 : 152,
 });
 const apple = (country: string, kind: string, id: string): Option => ({
@@ -114,6 +141,8 @@ export function tune(code: string): Tune | null {
   }
   const m = OWN.exec(code);
   if (!m) return null;
+  const list = LISTS.find((l) => l.id === code);
+  if (list) return { title: `${list.title} on Spotify`, options: [spotify('playlist', m[2]!)] };
   if (m[1]) return { title: `${m[1] === 'album' ? 'An' : 'A'} ${m[1]} on Spotify`, options: [spotify(m[1], m[2]!)] };
   if (m[3]) return { title: 'A video on YouTube', options: [youtube(m[4]!)] };
   if (m[5]) return { title: 'A playlist on YouTube', options: [youtubeList(m[6]!)] };

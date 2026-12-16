@@ -6,7 +6,7 @@ import { movieById, movieFor, MOVIES } from '../src/movies';
 import { CAROLS, parseMelody, PLAYLISTS } from '../src/music';
 import { qrModules } from '../src/qr';
 import { PERSONAS, pickQuestions, QUESTIONS, ROUNDS, score, WHO, type Answer } from '../src/quiz';
-import { checkSong, readSong, SONGS, tune } from '../src/songs';
+import { checkSong, isShort, LISTS, readSong, SONGS, tune } from '../src/songs';
 
 describe('the quiz', () => {
   it('only promises gifts, movies and songs that exist', () => {
@@ -73,6 +73,12 @@ describe('a song in the gift', () => {
     const id = '0bYg9bo50gSsH3LtXe2SQn';
     expect(readSong(`https://open.spotify.com/track/${id}?si=abc`)).toBe(`s.track.${id}`);
     expect(readSong(`https://open.spotify.com/intl-pt/playlist/${id}`)).toBe(`s.playlist.${id}`);
+    expect(readSong(`https://open.spotify.com/playlist/${id}?si=1a2b3c&pi=x`)).toBe(`s.playlist.${id}`);
+    expect(readSong(`https://open.spotify.com/embed/playlist/${id}`)).toBe(`s.playlist.${id}`);
+    expect(readSong(`https://open.spotify.com/user/somebody/playlist/${id}`)).toBe(`s.playlist.${id}`);
+    expect(readSong(`Listen to this: https://open.spotify.com/playlist/${id}`)).toBe(`s.playlist.${id}`);
+    expect(isShort('https://spotify.link/AbCdEf')).toBe(true);
+    for (const l of LISTS) expect(tune(checkSong(l.id))?.options[0]?.uri).toMatch(/^spotify:playlist:/);
     expect(readSong(`Listen to this! https://youtu.be/yXQViqx6GMY?si=x`)).toBe('y.v.yXQViqx6GMY');
     expect(readSong('https://www.youtube.com/watch?v=yXQViqx6GMY&t=3')).toBe('y.v.yXQViqx6GMY');
     expect(readSong('https://music.apple.com/br/album/whatever/585972750?i=585972803')).toBe('a.br.song.585972803');
