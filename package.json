@@ -1,0 +1,33 @@
+{
+  "name": "unwrap-it",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:http": "vite --mode http",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check": "npm run test && npm run build"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/bagel-fat-one": "^5.3.1",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-basic-ssl": "1.1.0",
+    "iwer": "^2.9.2",
+    "jsqr": "^1.4.0",
+    "typescript": "^7.0.2",
+    "vite": "5.4.10",
+    "vitest": "2.1.8"
+  },
+  "overrides": {
+    "rollup": "4.66.0"
+  }
+}

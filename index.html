@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>UNWRAP IT! The gift you didn’t know you wanted</title>
+    <meta name="description" content="Pick a present off the tree. Something absurd jumps out. Then send it to somebody, still wrapped, with just a link. Phone, computer or headset." />
+    <meta name="theme-color" content="#1b0d08" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="There’s a gift in here. It’s still wrapped." />
+    <meta property="og:description" content="UNWRAP IT! Open it and see what jumps out. A Scout House Christmas." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <header id="bar"></header>
+    <section id="jukebox" aria-label="Music" hidden></section>
+    <aside id="player" aria-label="Song" hidden></aside>
+    <main id="sheet" class="away"></main>
+    <p id="live" class="sr" aria-live="polite"></p>
+    <p id="toast" role="status"></p>
+    <noscript>UNWRAP IT! needs JavaScript to open the presents.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
