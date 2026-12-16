@@ -16,6 +16,7 @@ headset, with no login, no app and no server.
 
 - **Unwrap one.** Sixteen presents on the tree, 47 gifts inside them. 55% common, 35% rare, 10% legendary. There are
   no coins, no empty boxes, nothing to buy. "Make it weirder" rolls again with better odds.
+- **Put the menu aside.** "Hide" leaves only the present on the screen, and stays that way while you open the next ones.
 - **Walk around.** W A S D and the mouse on a computer, a thumbstick on the screen of a phone, the thumbsticks or
   your own feet in a headset. Carry the presents wherever you want and open them there.
 - **Star in your own Christmas movie.** Every gift comes with a parody movie. Add a photo and your name and get the

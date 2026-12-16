@@ -18,6 +18,8 @@ const GIFT_SIZE = 0.44;
 const WRAPPED = 0.37;
 const TRAIL_SECONDS = 3.1;
 const LENS = 42;
+/** Seconds a gift keeps its line up. */
+const TALK = 9;
 /** Where the action floats, in room coordinates. */
 const CENTER = new THREE.Vector3(0, 1.2, -1.35);
 const UPRIGHT = new THREE.Quaternion();
@@ -42,6 +44,8 @@ interface LiveGift {
   turn: THREE.Group;
   model: Model;
   born: number;
+  /** When it last started talking. It stops after a while, and a poke makes it repeat itself. */
+  said: number;
   y: number;
   v: number;
   scale: number;
@@ -402,7 +406,7 @@ export class Stage {
     holder.add(turn);
     holder.position.y = -0.2;
     this.stage.add(holder);
-    this.gift = { holder, turn, model, born: this.time, y: -0.2, v: 3.4, scale: 0.05, scaleV: 0, squash: 0, squashV: 5 };
+    this.gift = { holder, turn, model, born: this.time, said: this.time, y: -0.2, v: 3.4, scale: 0.05, scaleV: 0, squash: 0, squashV: 5 };
     this.bubble.say(o.quote);
     this.bubble.grow(0.001);
     this.at = 'center';
@@ -416,9 +420,15 @@ export class Stage {
     this.confetti.burst(this.tmp.set(0, 0.05, 0));
   }
 
+  /** It said its line and went silent. */
+  private get quiet() {
+    return !!this.gift && this.time - this.gift.said > TALK;
+  }
+
   poke() {
     if (!this.gift) return;
     this.gift.squashV += 5;
+    if (this.quiet) this.gift.said = this.time - 0.5;
     sfx.poke();
   }
 
@@ -653,7 +663,8 @@ export class Stage {
     g.holder.scale.set(s * (1 - g.squash * 0.5), s * (1 + g.squash), s * (1 - g.squash * 0.5));
 
     if (this.bubble.mesh.visible) {
-      const pop = THREE.MathUtils.clamp((age - 0.55) * 5, 0.001, 1);
+      const said = t - g.said;
+      const pop = THREE.MathUtils.clamp(Math.min((said - 0.55) * 5, (TALK - said) * 4), 0.001, 1);
       const hush = this.hush && !this.renderer.xr.isPresenting;
       this.bubble.grow(hush ? 0.001 : pop * (1 + Math.sin(pop * Math.PI) * 0.25));
       const half = this.bubble.mesh.scale.y / 2;
@@ -673,7 +684,7 @@ export class Stage {
     const tree = this.at === 'tree';
     // behind a long form there is only room for the gift itself
     this.hush = freeH < 250;
-    const say = this.hush ? 0 : this.bubble.height + 0.08;
+    const say = this.hush || this.quiet ? 0 : this.bubble.height + 0.08;
     const needW = tree ? (freeW > freeH ? 2.7 : 1.95) : this.gift ? 0.64 : 0.75;
     const needH = tree ? 2.62 : this.gift ? GIFT_SIZE + say + 0.14 : 0.66;
     const focusTo = tree ? this.tmp.set(0, 0.98, -1.9) : this.tmp.copy(CENTER).add(new THREE.Vector3(0, this.gift ? say / 2 : -0.1, 0));

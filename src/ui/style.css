@@ -163,6 +163,66 @@ figure {
     transform 0.25s ease-in,
     visibility 0s 0.25s;
 }
+/* puts the sheet aside, so there is only the present to look at */
+#sheet .hide {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 1;
+  border: 0;
+  min-height: 44px;
+  padding: 0 12px 0 15px;
+  border-radius: 22px;
+  background: var(--veil);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#sheet .hide:hover {
+  background: #fff;
+}
+#sheet .hide svg,
+#dock svg {
+  width: 18px;
+  height: 18px;
+}
+#sheet .hide ~ .scroll > :first-child {
+  padding-right: 84px;
+  min-height: 32px;
+}
+#dock {
+  position: fixed;
+  z-index: 1;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#dock .btn {
+  pointer-events: auto;
+  min-width: 0;
+}
+#dock .back {
+  background: var(--tint);
+}
+#dock .back svg {
+  flex: none;
+  transform: rotate(180deg);
+}
+#dock .back span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#dock .btn:not(.back) {
+  flex: none;
+}
 .scroll {
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -331,6 +391,14 @@ details[open] summary::after {
 }
 details p {
   padding-bottom: 14px;
+}
+.real {
+  display: grid;
+  gap: 12px;
+  padding: 0 16px 14px;
+}
+.real p {
+  padding: 0;
 }
 
 /* ——— forms ——— */
@@ -809,6 +877,11 @@ audio {
   }
   #jukebox {
     top: 74px;
+  }
+  #dock {
+    left: 400px;
+    justify-content: flex-end;
+    bottom: 24px;
   }
   #player {
     top: auto;

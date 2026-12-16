@@ -44,6 +44,7 @@ const live = document.getElementById('live')!;
 const player = document.getElementById('player')!;
 const jukeboxEl = document.getElementById('jukebox')!;
 const walkEl = document.getElementById('walk')!;
+const dock = document.getElementById('dock')!;
 
 const bag = new Bag();
 let stage: Stage;
@@ -72,12 +73,48 @@ interface Screen {
   actions?: (Node | null | false)[];
   tall?: boolean;
   panel?: Omit<PanelSpec, 'buttons' | 'tint'> & { buttons: [label: string, kind: PanelSpec['buttons'][number]['kind'], run: () => void][] };
+  /** Opening presents, one after the other: the sheet stays aside if that is how this person likes it, with this one button. */
+  aside?: { name: string; quick: [label: string, run: () => void] };
   /** Runs when the next screen replaces this one. */
   leave?: () => void;
 }
 
+/** People who want to look at the present and not at a form. */
+let tidy = store.get('tidy', false);
+
+/** Slides the sheet out of the picture. A button with its name brings it back. */
+function putAside(s: Screen, yes: boolean, focus = true) {
+  sheet.classList.toggle('away', yes);
+  dock.hidden = !yes;
+  if (yes) {
+    const name = s.aside?.name ?? 'Menu';
+    const back = h('button', { class: 'btn back', type: 'button', 'aria-label': `Show the menu: ${name}`, onclick: () => remember(s, false) }, h('span', {}, name), icon(ICON.fold));
+    dock.dataset.tint = s.tint ?? 'gold';
+    dock.replaceChildren(back, ...(s.aside ? [btn(s.aside.quick[0], 'white', s.aside.quick[1])] : []));
+    if (focus) back.focus({ preventScroll: true });
+  } else if (focus) sheet.querySelector<HTMLElement>('.scroll')?.focus({ preventScroll: true });
+  measure();
+}
+function remember(s: Screen, yes: boolean) {
+  if (s.aside) store.set('tidy', (tidy = yes));
+  putAside(s, yes);
+}
+
+/** The buttons most people do not need, behind one that says so. */
+function more(...buttons: HTMLElement[]) {
+  buttons.forEach((b) => (b.hidden = true));
+  const open = btn('More fun', 'line', () => {
+    open.hidden = true;
+    buttons.forEach((b) => (b.hidden = false));
+    buttons[0]?.focus({ preventScroll: true });
+  });
+  open.setAttribute('aria-expanded', 'false');
+  return [open, ...buttons];
+}
+
 function show(s: Screen | null) {
   leave?.();
+  dock.hidden = true;
   leave = s?.leave ?? null;
   if (!s) {
     sheet.classList.add('away');
@@ -90,22 +127,37 @@ function show(s: Screen | null) {
   const actions = s.actions?.some(Boolean) ? h('div', { class: 'actions' }, ...s.actions) : null;
   const tint = s.tint ?? 'gold';
   sheet.dataset.tint = tint;
-  sheet.replaceChildren(scroll, ...(actions ? [actions] : []));
+  const hide = s.panel && h('button', { class: 'hide', type: 'button', 'aria-label': 'Hide the menu', onclick: () => remember(s, true) }, 'Hide', icon(ICON.fold));
+  sheet.replaceChildren(...(hide ? [hide] : []), scroll, ...(actions ? [actions] : []));
   sheet.classList.toggle('tall', !!s.tall);
   sheet.classList.remove('away');
-  scroll.focus({ preventScroll: true });
-  measure();
+  if (s.aside && tidy) putAside(s, true);
+  else {
+    scroll.focus({ preventScroll: true });
+    measure();
+  }
   panelAction = {};
   if (s.panel) {
     const { buttons, ...rest } = s.panel;
-    stage.showPanel({
+    const spec: PanelSpec = {
       ...rest,
       tint,
+      folded: !!s.aside && tidy,
       buttons: buttons.map(([label, kind, run], i) => {
         panelAction[`b${i}`] = run;
         return { id: `b${i}`, label, kind };
       }),
-    });
+    };
+    if (s.aside) {
+      panelAction.quick = s.aside.quick[1];
+      spec.quick = { id: 'quick', label: s.aside.quick[0] };
+    }
+    panelAction.fold = () => {
+      spec.folded = !spec.folded;
+      if (s.aside) store.set('tidy', (tidy = spec.folded));
+      stage.showPanel(spec);
+    };
+    stage.showPanel(spec);
   } else stage.showPanel(null);
   stage.panel.mesh.visible = !!s.panel && !!xr.active;
 }
@@ -260,6 +312,7 @@ function pick() {
   const quiz = () => goto(() => quizStart('them'));
   show({
     tint: 'green',
+    aside: { name: 'Pick a present', quick: ['Surprise me', () => openBox()] },
     body: [
       h('h2', {}, 'Pick a present'),
       h('p', {}, line),
@@ -337,8 +390,10 @@ const tags = (g: Gift) => h('div', { class: 'row' }, h('span', { class: 'rarity'
 
 const realGift = (g: Gift) => [
   h('div', {}, h('h3', {}, 'In real life'), h('p', {}, g.real)),
-  g.diy ? h('details', {}, h('summary', {}, 'Make it yourself'), h('p', {}, g.diy)) : null,
+  g.diy ? h('div', {}, h('h3', {}, 'Make it yourself'), h('p', {}, g.diy)) : null,
 ];
+/** The useful part is one tap away, so the joke has the stage to itself. */
+const behindIt = (...parts: (Node | null)[]) => h('details', {}, h('summary', {}, 'The real gift behind it'), h('div', { class: 'real' }, ...parts));
 
 const cardLine = (g: Gift) =>
   h(
@@ -358,11 +413,12 @@ function giveCard(g: Gift) {
   const send = () => compose(g, back);
   show({
     tint: RARITY_TINT[g.rarity],
-    body: [tags(g), h('h2', {}, g.name), ...realGift(g), cardLine(g)],
+    aside: { name: g.name, quick: ['Open another', another] },
+    body: [tags(g), h('h2', {}, g.name), behindIt(...realGift(g), cardLine(g))],
     actions: [
       wide(btn(chain ? `Wrap it as link #${chain.link}` : 'Wrap it and send it', 'primary', send)),
-      btn('Make it weirder', 'white', makeItWeirder),
-      btn('Open another', 'line', another),
+      btn('Open another', 'white', another),
+      btn('Make it weirder', 'line', makeItWeirder),
     ],
     panel: {
       eyebrow: `${RARITY[g.rarity]}  ${PRICE[g.price]}`,
@@ -392,13 +448,12 @@ function receiveCard(g: Gift) {
   const star = () => posterScreen(movieFor(g.id), g, back);
   show({
     tint: RARITY_TINT[g.rarity],
-    body: [tags(g), h('h2', {}, g.name), ...realGift(g)],
+    aside: { name: g.name, quick: ['Open another', another] },
+    body: [tags(g), h('h2', {}, g.name), behindIt(...realGift(g))],
     actions: [
       wide(btn('Share what I won', 'primary', brag)),
-      btn('Put me in the movie', 'white', star),
-      btn('Love it', 'white', love),
-      btn('Make it weirder', 'line', makeItWeirder),
-      btn('Open another', 'line', another),
+      btn('Open another', 'white', another),
+      ...more(btn('Put me in the movie', 'line', star), btn('Love it', 'line', love), btn('Make it weirder', 'line', makeItWeirder)),
     ],
     panel: {
       eyebrow: `${RARITY[g.rarity]}  ${PRICE[g.price]}`,
@@ -1177,22 +1232,19 @@ function unwrapped(g: GiftLink, gift: Gift) {
   show({
     tint: RARITY_TINT[gift.rarity],
     body: [
-      h('div', { class: 'row' }, h('span', { class: 'rarity' }, RARITY[gift.rarity]), h('span', { class: 'small' }, `You are link #${g.link} in this chain`)),
+      h('div', { class: 'row' }, h('span', { class: 'rarity' }, RARITY[gift.rarity]), h('span', { class: 'small' }, `Link #${g.link} in the chain`)),
       h('h2', {}, gift.name),
       letterBox(g.letter, friend),
-      trail(g),
       inChat(g, friend),
-      player.hidden && songBox(g, true),
-      h('details', {}, h('summary', {}, 'The real gift behind it'), h('p', {}, `${gift.real} ${PRICE[gift.price]}.`)),
+      h('details', {}, h('summary', {}, 'The real gift, the chain and the music'), h('div', { class: 'real' }, h('p', {}, `${gift.real} ${PRICE[gift.price]}.`), trail(g), player.hidden && songBox(g, true))),
     ],
     actions: [
       btn('Say thank you', 'primary', thank),
       btn('Keep the chain alive', 'primary', next),
-      btn('Share what I got', 'white', brag),
-      btn('Put me in the movie', 'white', star),
+      ...more(btn('Share what I got', 'white', brag), btn('Put me in the movie', 'white', star)),
     ],
     panel: {
-      eyebrow: `You are link #${g.link} in this chain`,
+      eyebrow: `Link #${g.link} in the chain`,
       title: gift.name,
       lines: [...(g.letter ? [`“${g.letter.length > 220 ? `${g.letter.slice(0, 219)}…` : g.letter}”`] : []), `From ${from}`],
       place: 'side',

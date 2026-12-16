@@ -20,6 +20,10 @@ export interface PanelSpec {
   /** 'tree' stands to the left of the tree, 'side' sits next to the open gift. */
   place: 'tree' | 'side';
   tint?: Tint;
+  /** Put aside: only a strip with a way back and a way out. */
+  folded?: boolean;
+  /** The one thing worth doing while it is folded. */
+  quick?: PanelButton;
 }
 
 const KINDS = {
@@ -159,11 +163,11 @@ export class Panel extends Board {
     const { c } = this;
     const on = this.hovered === r.id;
     this.rects.push(r);
-    c.fillStyle = on ? '#ffffff' : bg;
+    c.fillStyle = on ? (bg === '#ffffff' ? '#000000' : '#ffffff') : bg;
     c.beginPath();
     c.roundRect(r.x, r.y, r.w, r.h, r.h / 2);
     c.fill();
-    c.fillStyle = on ? INK : fg;
+    c.fillStyle = on ? (bg === '#ffffff' ? '#ffffff' : INK) : fg;
     c.textAlign = 'center';
     do c.font = `700 ${size}px ${BODY}`;
     while (c.measureText(label).width > r.w - 40 && (size -= 2) > 24);
@@ -171,16 +175,35 @@ export class Panel extends Board {
     c.textAlign = 'left';
   }
 
+  private strip(resize: boolean) {
+    const { c, canvas } = this;
+    if (resize) {
+      canvas.width = 1024;
+      canvas.height = 130;
+    }
+    c.clearRect(0, 0, 1024, 130);
+    c.textBaseline = 'middle';
+    this.rects = [];
+    const { quick, tint } = this.spec!;
+    let x = quick ? 12 : 220;
+    if (quick) this.button({ id: quick.id, x, y: 15, w: 400, h: 100 }, quick.label, '#ffffff', INK, 46);
+    if (quick) x += 416;
+    this.button({ id: 'fold', x, y: 15, w: 360, h: 100 }, 'Show menu', BRAND[tint ?? 'gold'], INK, 46);
+    this.button({ id: 'xr-exit', x: x + 376, y: 15, w: 200, h: 100 }, 'Exit', '#000000', '#ffffff', 46);
+    this.upload(resize);
+  }
+
   private draw(resize: boolean) {
     const { c, canvas } = this;
     const spec = this.spec!;
     const W = 1024;
+    if (spec.folded) return this.strip(resize);
     const PAD = 60;
     const BH = 112;
     const inner = W - PAD * 2;
     const cols = 1;
     c.font = `800 78px ${SANS}`;
-    const title = wrap(c, spec.title.toUpperCase(), inner - (spec.eyebrow ? 0 : 180));
+    const title = wrap(c, spec.title.toUpperCase(), inner - (spec.eyebrow ? 0 : 360));
     c.font = `500 46px ${BODY}`;
     const body = (spec.lines ?? []).map((l) => wrap(c, l, inner));
     const rows = Math.ceil(spec.buttons.length / cols);
@@ -200,6 +223,7 @@ export class Panel extends Board {
     this.rects = [];
     // always a way out
     this.button({ id: 'xr-exit', x: W - PAD - 150, y: 36, w: 160, h: 74 }, 'Exit', 'rgba(255,255,255,0.42)', INK, 40);
+    this.button({ id: 'fold', x: W - PAD - 330, y: 36, w: 160, h: 74 }, 'Hide', 'rgba(255,255,255,0.42)', INK, 40);
 
     let y = PAD;
     if (spec.eyebrow) {
