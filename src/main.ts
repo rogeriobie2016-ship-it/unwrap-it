@@ -75,6 +75,8 @@ interface Screen {
   panel?: Omit<PanelSpec, 'buttons' | 'tint'> & { buttons: [label: string, kind: PanelSpec['buttons'][number]['kind'], run: () => void][] };
   /** Opening presents, one after the other: the sheet stays aside if that is how this person likes it, with this one button. */
   aside?: { name: string; quick: [label: string, run: () => void] };
+  /** One of the two menus: nothing to hide, and no button back to itself. */
+  menu?: boolean;
   /** Runs when the next screen replaces this one. */
   leave?: () => void;
 }
@@ -115,6 +117,8 @@ function more(...buttons: HTMLElement[]) {
 function show(s: Screen | null) {
   leave?.();
   dock.hidden = true;
+  const toMenu = document.getElementById('menubtn');
+  if (toMenu) toMenu.hidden = !!s?.menu;
   leave = s?.leave ?? null;
   if (!s) {
     sheet.classList.add('away');
@@ -127,9 +131,10 @@ function show(s: Screen | null) {
   const actions = s.actions?.some(Boolean) ? h('div', { class: 'actions' }, ...s.actions) : null;
   const tint = s.tint ?? 'gold';
   sheet.dataset.tint = tint;
-  const hide = s.panel && h('button', { class: 'hide', type: 'button', 'aria-label': 'Hide the menu', onclick: () => remember(s, true) }, 'Hide', icon(ICON.fold));
+  const hide = s.panel && !s.menu && h('button', { class: 'hide', type: 'button', 'aria-label': 'Hide the menu', onclick: () => remember(s, true) }, 'Hide', icon(ICON.fold));
   sheet.replaceChildren(...(hide ? [hide] : []), scroll, ...(actions ? [actions] : []));
   sheet.classList.toggle('tall', !!s.tall);
+  sheet.classList.toggle('menu', !!s.menu);
   sheet.classList.remove('away');
   if (s.aside && tidy) putAside(s, true);
   else {
@@ -203,8 +208,71 @@ function toPage() {
 // ——— home and the tree ———
 
 let arrived = false;
+/** They chose how to play: in the room, in the cabin, or on the screen. */
+let greeted = false;
+let redraw: (() => void) | null = null;
+
+const UA = navigator.userAgent;
+const onHeadset = /OculusBrowser|Quest|Pico|VisionOS/i.test(UA);
+const onPhone = !onHeadset && /Android|iPhone|iPod/i.test(UA);
+
+/** A row of a menu: what it is, and one line on what happens. */
+function option(art: string, title: string, sub: string, run: (() => void) | null, primary = false) {
+  const b = h('button', { class: primary ? 'opt primary' : 'opt', type: 'button' }, h('span', { class: 'ico' }, icon(art)), h('span', {}, h('b', {}, title), h('small', {}, sub)));
+  if (run) b.addEventListener('click', run);
+  else b.disabled = true;
+  return b;
+}
+
+/** Straight from a click, and with no awaits before it: a headset only opens from a real press. */
+function enterXR(m: XRMode) {
+  xr.enter(m).catch((e: unknown) => {
+    console.error(e);
+    toast(m === 'immersive-ar' ? 'AR did not start. Allow the camera and try again.' : 'VR did not start. Check the headset and try again.');
+  });
+}
+
+/** The first thing anybody sees: where do you want the tree? */
+function welcome() {
+  chain = null;
+  mode = 'receive';
+  if (location.hash) history.replaceState(null, '', BASE);
+  stage.showTree();
+  if (!arrived) void stage.intro();
+  arrived = true;
+  onBox = (i) => {
+    greeted = true;
+    openBox(i);
+  };
+  const go = (m?: XRMode) => () => {
+    greeted = true;
+    if (m) enterXR(m);
+    goto(home);
+  };
+  const ar = modes.includes('immersive-ar');
+  const vr = modes.includes('immersive-vr');
+  const rows = [
+    { on: ar, el: (first: boolean) => option(ICON.room, 'Play in AR', ar ? 'The tree grows in your own room.' : 'Open this link on a Quest or an Android phone.', ar ? go('immersive-ar') : null, first) },
+    { on: vr, el: (first: boolean) => option(ICON.headset, 'Play in VR', vr ? 'Step inside the Christmas cabin.' : 'Open this link in a headset.', vr ? go('immersive-vr') : null, first) },
+    { on: true, el: (first: boolean) => option(onPhone ? ICON.phone : ICON.screen, onPhone ? 'Play on this phone' : 'Play on this screen', 'Nothing to install. Nothing to wear.', go(), first) },
+  ].sort((a, b) => Number(b.on) - Number(a.on));
+  show({
+    tint: 'gold',
+    menu: true,
+    leave: () => (redraw = null),
+    body: [
+      h('p', { class: 'house' }, logoSvg(), 'Christmas'),
+      h('h1', {}, 'UNWRAP IT!'),
+      h('p', { class: 'lead' }, 'A tree full of presents you didn’t know you wanted. Where do you want it?'),
+      h('nav', { class: 'menu', 'aria-label': 'How to play' }, ...rows.map((r, i) => r.el(i === 0))),
+    ],
+  });
+  redraw = welcome;
+}
 
 function home() {
+  if (!greeted && !xr.active) return welcome();
+  greeted = true;
   chain = null;
   weirder = 0;
   mode = 'receive';
@@ -212,8 +280,10 @@ function home() {
   stage.showTree();
   if (!arrived) void stage.intro();
   arrived = true;
+  const open = () => start('receive');
   const give = () => start('give');
   const quiz = () => goto(() => quizStart('me'));
+  const handheld = onPhone && !!xr.active;
   onBox = (i) => openBox(i);
   const music = () => {
     jukebox.play(PLAYLISTS[(PLAYLISTS.indexOf(jukebox.list) + 1) % PLAYLISTS.length]!.id);
@@ -221,25 +291,31 @@ function home() {
   };
   show({
     tint: 'gold',
+    menu: true,
     body: [
       h('p', { class: 'house' }, logoSvg(), 'Christmas'),
-      h('h1', {}, 'UNWRAP IT!'),
-      h('p', { class: 'lead' }, 'Pick a present off the tree. Any present. Except the socks. Please don’t touch the socks.'),
-    ],
-    actions: [
-      wide(btn('Unwrap one for me', 'primary', () => openBox())),
-      wide(btn('Find a gift to send', 'white', give)),
-      btn('Who are you at Christmas?', 'line', quiz),
-      btn('Walk around the cabin', 'line', walk),
-      wishes.length > 0 && wide(btn(`My wishlist: ${others(wishes.length)}`, 'text', () => goto(wishlist))),
+      h('h1', { class: 'small' }, 'UNWRAP IT!'),
+      h(
+        'nav',
+        { class: 'menu', 'aria-label': 'What to do' },
+        option(ICON.gift, 'Open a present', 'Pick one off the tree. See what jumps out.', open, true),
+        option(ICON.send, 'Wrap one for a friend', 'Find a gift, write the card, send a link.', give),
+        option(ICON.walk, 'Walk around', 'Explore the cabin. Don’t touch the socks.', walk),
+        option(ICON.quiz, 'Who are you at Christmas?', 'A quick quiz, with a present at the end.', quiz),
+        wishes.length > 0 && option(ICON.heart, 'My wishlist', `${capital(others(wishes.length))} you loved.`, () => goto(wishlist)),
+      ),
+      modes.length > 0 && btn(modes.length > 1 ? 'Play in AR or VR' : modes[0] === 'immersive-ar' ? 'Play in AR' : 'Play in VR', 'text', () => goto(welcome)),
     ],
     panel: {
       title: 'Unwrap it!',
-      lines: ['Pick a present off the tree. Any present. Please don’t touch the socks.', 'Walk with the thumbsticks. Hold the trigger to carry a present.'],
+      lines: [
+        'Pick a present off the tree. Any present. Please don’t touch the socks.',
+        handheld ? 'Walk around your room. Tap a present to open it.' : 'Walk with the thumbsticks. Hold the trigger to carry a present.',
+      ],
       place: 'tree',
       buttons: [
-        ['Unwrap one for me', 'primary', () => openBox()],
-        ['Find a gift to send', 'white', give],
+        ['Open a present', 'primary', open],
+        ['Wrap one for a friend', 'white', give],
         ['Who are you at Christmas?', 'line', quiz],
         [`Music: ${jukebox.list.name}`, 'line', music],
       ],
@@ -249,6 +325,7 @@ function home() {
 
 /** First person: the sheet steps aside, and every present and every bad idea is within reach. */
 function walk() {
+  greeted = true;
   const back = mode === 'give' ? pick : home;
   goto(() => {
     show(null);
@@ -334,6 +411,7 @@ function pick() {
         ['Surprise me', 'primary', () => openBox()],
         ...(mode === 'give' ? [['Take the quiz instead', 'line', quiz] as [string, 'line', () => void]] : []),
         ...(mode === 'receive' && wishes.length ? [[`My wishlist (${wishes.length})`, 'line', () => goto(wishlist)] as [string, 'line', () => void]] : []),
+        ['Back to the menu', 'line', () => goto(home)],
       ],
     },
   });
@@ -1190,7 +1268,12 @@ function received(g: GiftLink) {
   show({
     tint: 'pink',
     body: [h('h2', {}, title), h('p', { class: 'lead' }, `From ${from}. No peeking.`), heard, songBox(g)],
-    actions: [wide(btn('Unwrap it', 'primary', open)), wide(btn('Shake it first', 'white', rattle))],
+    actions: [
+      wide(btn('Unwrap it', 'primary', open)),
+      btn('Shake it first', 'white', rattle),
+      // in their own room if the device can, in the cabin if it can only do that
+      modes[0] && btn(modes[0] === 'immersive-ar' ? 'Open it in AR' : 'Open it in VR', 'line', () => enterXR(modes[0]!)),
+    ],
     panel: {
       title,
       lines: [`From ${from}. No peeking.`, ...(t ? [`The song they picked: ${t.title}. Press play on the page before you put the headset on.`] : [])],
@@ -1397,31 +1480,8 @@ function topBar() {
   draw();
   const music = h('button', { class: 'chipbtn icon', type: 'button', id: 'musicbtn', 'aria-label': 'Change the music', 'aria-expanded': 'false', 'aria-controls': 'jukebox' }, icon(ICON.note));
   music.addEventListener('click', () => toggleJukebox(music));
-  const label = { 'immersive-ar': 'Enter AR', 'immersive-vr': 'Enter VR' };
-  bar.replaceChildren(
-    h('button', { class: 'chipbtn brand', type: 'button', 'aria-label': 'UNWRAP IT! Start over', onclick: () => goto(home) }, 'UNWRAP IT!'),
-    h('span', { class: 'space' }),
-    ...modes.map((m) =>
-      h(
-        'button',
-        {
-          class: 'chipbtn xr',
-          type: 'button',
-          title: m === 'immersive-ar' ? 'The tree grows in your own room' : 'Step into the cabin',
-          onclick: () => {
-            // no awaits before this line: the headset only opens from a direct click
-            xr.enter(m).catch((e: unknown) => {
-              console.error(e);
-              toast('The headset did not start. Check its permissions and try again.');
-            });
-          },
-        },
-        label[m],
-      ),
-    ),
-    music,
-    sound,
-  );
+  const menu = h('button', { class: 'chipbtn', type: 'button', id: 'menubtn', hidden: true, onclick: () => goto(home) }, icon(ICON.menu), 'Menu');
+  bar.replaceChildren(h('button', { class: 'chipbtn brand', type: 'button', 'aria-label': 'UNWRAP IT! Back to the menu', onclick: () => goto(home) }, 'UNWRAP IT!'), menu, h('span', { class: 'space' }), music, sound);
 }
 
 function route() {
@@ -1529,15 +1589,17 @@ async function main() {
   addEventListener('hashchange', route);
 
   topBar();
+  // the first screen asks where to play, so it has to know what this device can do
+  const asked = supportedModes().catch((): XRMode[] => []);
+  modes = await Promise.race([asked, new Promise<XRMode[]>((ok) => setTimeout(ok, 1200, []))]);
   route();
-  modes = await supportedModes();
-  if (modes.length) topBar();
-  navigator.xr?.addEventListener('devicechange', () => {
-    void supportedModes().then((m) => {
-      modes = m;
-      topBar();
-    });
-  });
+  const found = (m: XRMode[]) => {
+    if (m.join() === modes.join()) return;
+    modes = m;
+    redraw?.();
+  };
+  void asked.then(found);
+  navigator.xr?.addEventListener('devicechange', () => void supportedModes().then(found, () => {}));
 }
 
 void main();

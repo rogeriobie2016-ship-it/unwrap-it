@@ -14,6 +14,8 @@ headset, with no login, no app and no server.
 
 ## What you can do
 
+- **Choose where to play.** The first screen asks: in AR, in VR, or on this screen. It only offers what the device
+  can do. Then one menu: open a present, wrap one for a friend, walk around, take the quiz.
 - **Unwrap one.** Sixteen presents on the tree, 47 gifts inside them. 55% common, 35% rare, 10% legendary. There are
   no coins, no empty boxes, nothing to buy. "Make it weirder" rolls again with better odds.
 - **Put the menu aside.** "Hide" leaves only the present on the screen, and stays that way while you open the next ones.
@@ -32,14 +34,16 @@ headset, with no login, no app and no server.
 ## Test it on a Quest in 2 minutes
 
 1. Open the public link in the **Meta Quest Browser**.
-2. Press **Enter AR** (top right) and allow it. Follow the trail of sparks: the tree grows in your own room, next
+2. Press **Play in AR** on the first screen and allow it. Follow the trail of sparks: the tree grows in your own room, next
    to a fireplace, a window and an armchair.
 3. Point at any present and pull the trigger. With hand tracking, pinch. It comes to you, shakes and opens.
 4. Point at the gift and **hold** the trigger: you are holding it. Turn it around, then let go.
 5. Walk: left thumbstick to move, right thumbstick to turn. With hand tracking, pinch the empty air and pull.
    Hold the trigger on a wrapped present to carry it, let go to put it down.
 6. Press **Make it weirder** on the panel, then touch the socks. Then the armchair. Then open the window.
-7. Press **Enter VR** to stand inside the cabin.
+7. Press **Exit**, then **Play in AR or VR** at the bottom of the menu and **Play in VR** to stand inside the cabin.
+
+On an Android phone, Chrome offers the same **Play in AR** on the first screen.
 
 If the tree is not in front of you, leave and enter again: it grows where you are looking when you start.
 Letters, photos and sharing need a keyboard or your phone, so those buttons take you back to the browser page.

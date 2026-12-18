@@ -109,13 +109,6 @@ figure {
 .chipbtn.brand {
   font: 400 19px/1 var(--display);
 }
-.chipbtn.xr {
-  background: #000;
-  color: #fff;
-}
-.chipbtn.xr:hover {
-  background: #333;
-}
 .chipbtn.icon {
   padding: 0;
 }
@@ -155,6 +148,9 @@ figure {
 }
 #sheet.tall {
   max-height: 78dvh;
+}
+#sheet.menu {
+  max-height: 70dvh;
 }
 #sheet.away {
   transform: translateY(105%);
@@ -228,6 +224,8 @@ figure {
   overscroll-behavior: contain;
   padding: 22px 20px 12px;
   display: grid;
+  /* rows as tall as what is in them, also when the sheet has to scroll */
+  grid-auto-rows: max-content;
   gap: 12px;
   min-height: 0;
 }
@@ -342,6 +340,80 @@ h3 {
 .btn:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+/* ——— the menus: one row per thing you can do ——— */
+.menu {
+  display: grid;
+  gap: 8px;
+}
+.opt {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 7px 16px 7px 8px;
+  border: 2px solid #000;
+  border-radius: 31px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.opt:active {
+  transform: scale(0.98);
+}
+.opt .ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tint);
+  display: grid;
+  place-items: center;
+}
+.opt svg {
+  width: 22px;
+  height: 22px;
+}
+.opt b {
+  display: block;
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1.15;
+}
+.opt small {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+.opt:hover,
+.opt.primary {
+  background: #000;
+  color: #fff;
+}
+.opt:hover .ico,
+.opt.primary .ico {
+  background: #fff;
+  color: #000;
+}
+.opt.primary:hover {
+  background: #2b2b2b;
+}
+.opt:disabled {
+  background: var(--veil);
+  border-color: transparent;
+  color: inherit;
+  cursor: default;
+  transform: none;
+}
+.opt:disabled .ico {
+  background: var(--veil);
+  color: inherit;
+}
+h1.small {
+  font-size: clamp(34px, 10.5vw, 46px);
 }
 
 .rarity {
@@ -849,6 +921,7 @@ audio {
     top: 20px;
   }
   #sheet,
+  #sheet.menu,
   #sheet.tall {
     left: auto;
     right: 24px;
@@ -893,6 +966,7 @@ audio {
 /* phones held sideways */
 @media (max-height: 480px) and (orientation: landscape) {
   #sheet,
+  #sheet.menu,
   #sheet.tall {
     left: auto;
     width: min(400px, 54vw);
@@ -915,6 +989,7 @@ audio {
 @media (prefers-reduced-motion: reduce) {
   #sheet,
   #toast,
+  .opt,
   .btn {
     transition: none;
   }
